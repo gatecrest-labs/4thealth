@@ -7,6 +7,12 @@ Versions use the date the change merged to `main` (YYYY-MM-DD).
 
 ---
 
+## [Unreleased] — Shared security checks
+
+- `.github/workflows/security-checks.yml` runs the Gatecrest Labs shared security workflow (kept in `gatecrest-labs/.github`) on every pull request, on pushes to `main` and `development`, and every Monday: CodeQL for Python, JavaScript and the workflow files, a gitleaks secret scan, and dependency review on pull requests. The checks warn instead of failing for now, so they do not hold up a pull request.
+
+---
+
 ## [2026-11] — Config-Delta scheduled jobs: batched emails & run visibility
 
 - Config-Delta scheduled jobs gained a **Devices per email** setting (`batch_size`, default 100, range 1–500). ADOMs larger than that are split into `[Part N of M]` emails; Part 1 carries the full per-device summary and each part has its own attachment (`config-delta-<adom>-<date>-partNofM.<ext>`). Small ADOMs still send a single email exactly as before. Fixes very large ADOMs (850+ devices) producing one oversized message that could be dropped after the SMTP relay accepted it
