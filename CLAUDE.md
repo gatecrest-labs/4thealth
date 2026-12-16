@@ -95,6 +95,7 @@ app/
   fmg_client.py        # FortiManager JSON-RPC client (context manager: auto login/logout)
   rule_lookup.py       # Rule Lookup matching engine (IP/port/name labels, no Flask)
   rule_lookup_cache.py # Background cache of all ADOM rules for Rule Lookup
+  network_lookup.py    # Network Lookup classification engine (pure; interface/route data vs one network, no Flask)
   hygiene.py           # Rule hygiene check engine (7 checks: unnamed, unlogged, shadow, disabled, expired, unhit, redundant rules)
   device_review.py     # Audit Review check engine — interface protocol checks; add new checks here
   rule_review.py       # Policy analysis + route-tracing engine; delegates matching to app/planner/
@@ -196,6 +197,17 @@ Searches every policy rule of an ADOM by source, destination and port without li
 - **Inputs:** source/destination accept IP, CIDR, dotted netmask, trailing-octet wildcard (`10.1.*.*`) or an address/group name pattern (`grp-App*`); port accepts `tcp/443`, a bare port (tcp or udp), a range, or a service name.
 - **Labels per field:** `exact`, `broader` (rule contains the search), `narrower` (rule inside the search), `overlap`, `name`. A rule is listed if source or destination matches; rules matching only on port are counted and shown on request (`include_port_only`). When only a port is searched, port matches are listed directly.
 - **Not matched:** fields that are `all`/`any` or negated (`srcaddr-negate`/`dstaddr-negate`); they are counted in `skipped_count`. FQDN/geography objects can only match by name.
+
+#### Network Lookup (section on the Rule Review page)
+
+Answers "is this network on a firewall, or just somewhere in the environment?" for one exact IPv4 network (`x.x.x.x/x`) in an ADOM. **Live** — queries every firewall on each search (20 workers, no cache), with the same indeterminate progress bar as the other lookups. Files: `app/network_lookup.py` (pure classification), `FMGClient.get_device_interfaces_strict()` / `get_device_routes_strict()` (raise on failure and tag each entry with its VDOM; the older `*_all_vdoms` helpers swallow errors and are unchanged), `app/static/js/network_lookup.js` (UI, element IDs prefixed `nw`), route `POST /api/hygiene/adoms/<adom>/network/lookup` in `hygiene_routes.py`, tab key `rule_hygiene`.
+
+- **Ranking per firewall/VDOM:** *Directly attached (owner)* = an interface subnet (primary or secondary IP) equals the network (connected routes merge into it) > *Has route (transit/remote)* = exact non-connected route > *Broader route* (longest only) > *More specific inside*. A route only proves reachability, so output never says "behind"; only an interface subnet marks the owner.
+- **Never rows:** the default route (counted in `default_route_only_count`), null/blackhole routes, unnumbered interfaces. `/32` entries inside a larger query are excluded and counted.
+- **Caps:** more-specific rows are limited to `MAX_PER_DEVICE = 5` per firewall and `MAX_MORE_SPECIFIC_TOTAL = 200` overall (constants in `network_lookup.py`); exact and broader rows are never capped. Hidden counts are reported.
+- **Unknown devices:** a firewall FMG reports offline (`conn_status` present and != 1) is not queried; one whose queries fail is unknown (or partial if only one call failed). These are listed and counted in "checked N of M" — never reported as "no match".
+- **Not yet confirmed against real hardware:** the route `type` strings for connected routes (`CONNECTED_ROUTE_TYPES`) and the blackhole markers (`BLACKHOLE_INTERFACES`) — verify with a real payload and adjust the constants.
+- Input is normalised (`10.1.2.5/24` → `10.1.2.0/24` with a warning); `/0` and IPv6 are rejected. HA clusters are queried once via the cluster name and tagged in the output.
 
 ### Audit Review tab
 

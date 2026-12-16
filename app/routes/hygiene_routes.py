@@ -19,7 +19,7 @@ from app.decorators import tab_required, check_adom_access
 from app.fmg_helpers import make_client
 from app.fmg_client import FMGError
 from app.hygiene import run_checks, CHECKS, _status, _action
-from app import registry, rule_lookup, rule_lookup_cache
+from app import network_lookup, registry, rule_lookup, rule_lookup_cache
 from app.security import internal_api_error, upstream_api_error
 
 bp = Blueprint("hygiene", __name__)
@@ -1239,6 +1239,82 @@ def hygiene_interface_lookup(adom: str):
             "skipped_devices": skipped_devices,
         }
     )
+
+
+# ── API: network lookup ───────────────────────────────────────────────────────
+
+
+@bp.route("/api/hygiene/adoms/<adom>/network/lookup", methods=["POST"])
+@tab_required("rule_hygiene")
+def hygiene_network_lookup(adom: str):
+    """Report which firewalls in an ADOM own, route to, or cover an IPv4 network.
+
+    Body: { "network": "10.20.30.0/24" }
+    Queries every firewall live (interfaces + routing table, all VDOMs). A device
+    that cannot be queried is reported as unknown, never as "no match".
+    """
+    if err := check_adom_access(adom):
+        return err
+
+    data = request.get_json(silent=True) or {}
+    try:
+        query, warnings = network_lookup.parse_network(data.get("network"))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    try:
+        with make_client() as client:
+            devices = client.get_devices(adom) or []
+    except FMGError as exc:
+        return upstream_api_error("hygiene", exc)
+    except Exception as exc:
+        return internal_api_error("hygiene", exc)
+
+    def _device_name(d) -> str:
+        return d.get("name", "") if isinstance(d, dict) else str(d)
+
+    def _query_device(device) -> dict:
+        name = _device_name(device)
+        record = device if isinstance(device, dict) else {}
+        result = {
+            "device": name,
+            "interfaces": None,
+            "routes": None,
+            "error": None,
+            "offline": False,
+            "ha": bool(record.get("ha_slave")),
+        }
+        # Only a device FMG explicitly reports as not connected is skipped.
+        if "conn_status" in record:
+            try:
+                connected = int(record.get("conn_status")) == 1
+            except (TypeError, ValueError):
+                connected = False
+            if not connected:
+                result["offline"] = True
+                return result
+        errors = []
+        try:
+            with make_client() as c:
+                try:
+                    result["interfaces"] = c.get_device_interfaces_strict(adom, name)
+                except Exception as exc:
+                    errors.append(f"interfaces: {exc}")
+                try:
+                    result["routes"] = c.get_device_routes_strict(adom, name)
+                except Exception as exc:
+                    errors.append(f"routes: {exc}")
+        except Exception as exc:
+            errors.append(str(exc))
+        if errors:
+            result["error"] = "; ".join(errors)
+        return result
+
+    valid_devices = [d for d in devices if _device_name(d)]
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        device_results = list(pool.map(_query_device, valid_devices))
+
+    return jsonify(network_lookup.build_report(query, device_results, warnings))
 
 
 # ── API: NAT lookup ───────────────────────────────────────────────────────────
