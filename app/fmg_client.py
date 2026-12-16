@@ -1328,6 +1328,47 @@ class FMGClient:
         except Exception:
             return []
 
+    def _proxy_strict_list(self, adom: str, device_name: str, resource: str) -> list:
+        """Proxy GET that raises FMGError on any RPC/HTTP/shape failure.
+
+        Returns a flat list of dicts; entries from a ``vdom=*`` envelope
+        (``[{vdom, results: [...]}]``) are tagged with their VDOM name.
+        """
+        r = self._proxy(adom, device_name, resource)
+        if r.get("rpc_code", 0) != 0:
+            raise FMGError(f"{device_name}: FMG proxy error (code {r['rpc_code']})")
+        if int(r.get("http_status", 200)) >= 400:
+            raise FMGError(f"{device_name}: device returned HTTP {r['http_status']}")
+        payload = r.get("payload")
+        if not isinstance(payload, list):
+            raise FMGError(f"{device_name}: unexpected payload from {resource}")
+        flat: list = []
+        for item in payload:
+            if not isinstance(item, dict):
+                continue
+            if isinstance(item.get("results"), list):
+                vdom = item.get("vdom", "root")
+                for entry in item["results"]:
+                    if isinstance(entry, dict):
+                        entry.setdefault("vdom", vdom)
+                        flat.append(entry)
+            else:
+                item.setdefault("vdom", "root")
+                flat.append(item)
+        return flat
+
+    def get_device_interfaces_strict(self, adom: str, device_name: str) -> list:
+        """All-VDOM CMDB interfaces (incl. secondaryip); raises FMGError on failure."""
+        return self._proxy_strict_list(
+            adom, device_name, "/api/v2/cmdb/system/interface?vdom=*"
+        )
+
+    def get_device_routes_strict(self, adom: str, device_name: str) -> list:
+        """All-VDOM IPv4 routing table, each route tagged with ``vdom``; raises FMGError."""
+        return self._proxy_strict_list(
+            adom, device_name, "/api/v2/monitor/router/ipv4?vdom=*"
+        )
+
     def get_device_ntp(self, adom: str, device_name: str) -> dict:
         """Return NTP configuration from the device via FMG proxy.
 
