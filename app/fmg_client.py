@@ -1328,7 +1328,9 @@ class FMGClient:
         except Exception:
             return []
 
-    def _proxy_strict_list(self, adom: str, device_name: str, resource: str) -> list:
+    def _proxy_strict_list(
+        self, adom: str, device_name: str, resource: str, dedupe_by_name: bool = False
+    ) -> list:
         """Proxy GET that raises FMGError on any RPC/HTTP/shape failure.
 
         Returns a flat list of dicts; entries from a ``vdom=*`` envelope
@@ -1343,6 +1345,16 @@ class FMGClient:
         if not isinstance(payload, list):
             raise FMGError(f"{device_name}: unexpected payload from {resource}")
         flat: list = []
+        seen: set = set()
+
+        def _add(entry: dict) -> None:
+            if dedupe_by_name:
+                key = (entry.get("name", ""), entry.get("vdom", "root"))
+                if key in seen:
+                    return
+                seen.add(key)
+            flat.append(entry)
+
         for item in payload:
             if not isinstance(item, dict):
                 continue
@@ -1351,16 +1363,19 @@ class FMGClient:
                 for entry in item["results"]:
                     if isinstance(entry, dict):
                         entry.setdefault("vdom", vdom)
-                        flat.append(entry)
+                        _add(entry)
             else:
                 item.setdefault("vdom", "root")
-                flat.append(item)
+                _add(item)
         return flat
 
     def get_device_interfaces_strict(self, adom: str, device_name: str) -> list:
         """All-VDOM CMDB interfaces (incl. secondaryip); raises FMGError on failure."""
         return self._proxy_strict_list(
-            adom, device_name, "/api/v2/cmdb/system/interface?vdom=*"
+            adom,
+            device_name,
+            "/api/v2/cmdb/system/interface?vdom=*",
+            dedupe_by_name=True,
         )
 
     def get_device_routes_strict(self, adom: str, device_name: str) -> list:

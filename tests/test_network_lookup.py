@@ -246,3 +246,32 @@ def test_build_report_counts_default_route_only():
 def test_build_report_passes_warnings_and_query():
     rep = nl.build_report(Q, [], ["note"])
     assert rep["warnings"] == ["note"] and rep["query"] == "10.20.30.0/24"
+
+
+# ── review fixes ──────────────────────────────────────────────────────────────
+
+
+def test_all_devices_failed_summary_makes_no_negative_claim():
+    devs = [_dev(f"FW-{i}", interfaces=None, routes=None, error="x") for i in range(3)]
+    rep = nl.build_report(Q, devs, [])
+    assert rep["checked"] == 0
+    assert "No firewall in this ADOM has this network" not in rep["summary"]
+    assert "could be checked" in rep["summary"]
+
+
+def test_nothing_found_but_some_unknown_is_worded_as_checked_only():
+    devs = [_dev("FW-A"), _dev("FW-B", interfaces=None, routes=None, error="x")]
+    rep = nl.build_report(Q, devs, [])
+    assert rep["summary"].startswith("None of the 1 firewall")
+    assert "in this ADOM" not in rep["summary"].split("—")[0]
+
+
+def test_partial_device_not_counted_as_checked_and_rows_marked():
+    devs = [
+        _dev("FW-A", interfaces=[_iface()], routes=None, error="routes failed"),
+        _dev("FW-B"),
+    ]
+    rep = nl.build_report(Q, devs, [])
+    assert rep["checked"] == 1 and rep["total_devices"] == 2
+    assert "partial" in rep["results"][0]["note"].lower()
+    assert "checked 1 of 2" in rep["summary"]

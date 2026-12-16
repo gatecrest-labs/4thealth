@@ -1285,9 +1285,14 @@ def hygiene_network_lookup(adom: str):
             "ha": bool(record.get("ha_slave")),
         }
         # Only a device FMG explicitly reports as not connected is skipped.
-        if "conn_status" in record and record.get("conn_status") != 1:
-            result["offline"] = True
-            return result
+        if "conn_status" in record:
+            try:
+                connected = int(record.get("conn_status")) == 1
+            except (TypeError, ValueError):
+                connected = False
+            if not connected:
+                result["offline"] = True
+                return result
         errors = []
         try:
             with make_client() as c:

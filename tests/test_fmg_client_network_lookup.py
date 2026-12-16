@@ -99,3 +99,18 @@ def test_existing_all_vdoms_helper_still_swallows_errors():
     c = _make_client()
     with patch.object(c, "_proxy", side_effect=FMGError("down")):
         assert c.get_device_routes_all_vdoms("ADOM", "FW-1") == []
+
+
+def test_interfaces_strict_dedupes_name_and_vdom_repeats():
+    iface = {"name": "port1", "ip": "10.1.1.1 255.255.255.0"}
+    payload = [
+        {"vdom": "root", "results": [dict(iface), dict(iface)]},
+        {"vdom": "dmz", "results": [dict(iface)]},
+    ]
+    c = _make_client()
+    with patch.object(c, "_proxy", return_value=_proxy_ok(payload)):
+        ifaces = c.get_device_interfaces_strict("ADOM", "FW-1")
+    assert [(i["name"], i["vdom"]) for i in ifaces] == [
+        ("port1", "root"),
+        ("port1", "dmz"),
+    ]

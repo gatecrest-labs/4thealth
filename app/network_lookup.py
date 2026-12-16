@@ -27,6 +27,7 @@ BLACKHOLE_ROUTE_TYPES = frozenset({"blackhole"})
 
 _KIND_RANK = {"attached": 0, "routed": 1, "broader": 2, "more_specific": 3}
 _NOTE_HA = "HA cluster — queried via the active unit"
+_NOTE_PARTIAL = "partial data — one of the two queries failed"
 
 
 # ── Parsing ───────────────────────────────────────────────────────────────────
@@ -270,7 +271,15 @@ def _summary(query, rows, owners, checked, total, unknown_count, partial_count) 
         {r["device"] for r in rows if r["kind"] == "routed"} - set(owners)
     )
     parts: list[str] = []
-    if owners:
+    # Never make an "in this ADOM" negative claim when some firewalls were not fully checked.
+    unchecked = unknown_count + partial_count
+    if unchecked:
+        none_scope = f"None of the {_plural(checked, 'firewall')} checked has"
+    else:
+        none_scope = "No firewall in this ADOM has"
+    if not owners and checked == 0:
+        parts.append("No firewall could be checked")
+    elif owners:
         labels = []
         for dev in owners:
             vdoms = sorted({r["vdom"] for r in owner_rows if r["device"] == dev})
@@ -284,8 +293,7 @@ def _summary(query, rows, owners, checked, total, unknown_count, partial_count) 
         reach = [r for r in rows if r["kind"] in ("routed", "broader")]
         if reach:
             parts.append(
-                "No firewall in this ADOM has this network on an interface. "
-                "It is only reachable via routes"
+                f"{none_scope} this network on an interface. It is only reachable via routes"
             )
             best = max(ipaddress.ip_network(r["prefix"]).prefixlen for r in reach)
             holders = sorted(
@@ -300,9 +308,7 @@ def _summary(query, rows, owners, checked, total, unknown_count, partial_count) 
             )
             parts.append(f"longest-prefix route (/{best}) held by {shown}")
         else:
-            parts.append(
-                "No firewall in this ADOM has this network on an interface or in a route"
-            )
+            parts.append(f"{none_scope} this network on an interface or in a route")
     tail = f"checked {checked} of {total} firewalls"
     if unknown_count:
         tail += f", {unknown_count} unknown"
@@ -343,9 +349,14 @@ def build_report(query, device_results: list[dict], warnings: list[str]) -> dict
         if res["default_route_only"]:
             default_only += 1
         dev_rows = res["rows"]
+        notes = []
         if dr.get("ha"):
+            notes.append(_NOTE_HA)
+        if ifaces is None or routes is None:
+            notes.append(_NOTE_PARTIAL)
+        if notes:
             for r in dev_rows:
-                r["note"] = _NOTE_HA
+                r["note"] = "; ".join(notes)
         main = [r for r in dev_rows if r["kind"] != "more_specific"]
         ms = sorted(
             (r for r in dev_rows if r["kind"] == "more_specific"),
@@ -380,7 +391,7 @@ def build_report(query, device_results: list[dict], warnings: list[str]) -> dict
     )
 
     total = len(device_results)
-    checked = total - len(unknown)
+    checked = total - len(unknown) - len(partial)
     owners = sorted({r["device"] for r in rows if r["kind"] == "attached"})
     return {
         "query": str(query),

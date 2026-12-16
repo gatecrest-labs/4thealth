@@ -203,3 +203,13 @@ def test_network_lookup_requires_tab(app):
         _login(c, role="viewer", tabs=["versions"])
         resp = _post(c, {"network": "10.20.30.0/24"})
     assert resp.status_code in (302, 401, 403)
+
+
+def test_network_lookup_string_conn_status_is_online(client):
+    fake = _fake_client(
+        [{"name": "FW-01", "conn_status": "1"}],
+        {"FW-01": (IFACES, [])},
+    )
+    data = _run(client, fake, {"network": "10.20.30.0/24"}).get_json()
+    assert fake.calls and data["unknown_devices"] == []
+    assert data["owner_devices"] == ["FW-01"]

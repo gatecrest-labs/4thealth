@@ -80,7 +80,7 @@ function renderNwTable() {
       <td style="font-size:.8rem">${esc(r.distance)}</td>
       <td>${statusCell(r.status)}</td>
     </tr>`;
-  }).join('') || `<tr><td colspan="9" class="empty-state" style="padding:.85rem 1rem">No firewall has this network on an interface, a route to it, or entries inside it${nwFilter ? ' matching your filter' : ''}.</td></tr>`;
+  }).join('') || `<tr><td colspan="9" class="empty-state" style="padding:.85rem 1rem">${nwFilter ? 'No results match your filter.' : ((nwReport && ((nwReport.unknown_devices || []).length || (nwReport.partial_devices || []).length)) ? 'No matches among the firewalls that were fully checked — see the list above for those that were not.' : 'No firewall has this network on an interface, a route to it, or entries inside it.')}</td></tr>`;
 
   const pg = $nw('nwPagination');
   if (total <= 1) { pg.innerHTML = ''; return; }
