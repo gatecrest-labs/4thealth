@@ -586,7 +586,8 @@ const SECTIONS = [
   <li><strong>One-time download</strong> — generate an archive immediately and download it to your browser.</li>
   <li><strong>Scheduled delivery</strong> — configure an FTP, SFTP, or SCP destination and a recurring schedule to push archives automatically.</li>
 </ul>
-<p>Up to 20 archives are stored locally with automatic rotation — the oldest is deleted when the limit is reached. Restoring a backup requires only the password used at creation time; the archive itself carries no credentials.</p>
+<p>Up to 20 archives are stored locally with automatic rotation — the oldest is deleted when the limit is reached. Restoring a backup requires only the password used at creation time; the archive itself carries no credentials.
+<p>The ZIP password (<code>BACKUP_ZIP_PASSWORD</code>) and the remote server password (<code>BACKUP_REMOTE_PASSWORD</code>) are set in <code>.env</code>, not on this tab; restart after changing them. Keep a copy of the ZIP password offline: a backup can't be opened without it. SFTP and SCP destinations must have their SSH host key in <code>ssh_known_hosts</code> (see <code>docs/backup.md</code>).</p>
 
 <h3>Zone Policy</h3>
 <p>The <strong>Zone Policy</strong> sub-tab (Admin only) provides an editor for the network segmentation policy database. Admins can add, remove, or modify zones, subnets, and policy rules. Changes are written immediately to <code>policy_db.json</code>. This replaces the edit panel that was previously on the Zone Policy tab.</p>

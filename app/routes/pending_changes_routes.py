@@ -39,6 +39,7 @@ from flask import Blueprint, render_template, session, jsonify
 
 from app import registry
 from app.decorators import tab_required, check_adom_access
+from app.errors import device_error
 from app.fmg_client import FMGError, parse_preview_diff
 from app.fmg_helpers import make_client
 from app.groups import get_allowed_adoms
@@ -69,13 +70,28 @@ def _ensure_task_dir() -> None:
     _TASK_DIR.mkdir(exist_ok=True)
 
 
-def _task_path(task_id: str) -> Path:
-    return _TASK_DIR / f"{task_id}.json"
+def _task_path(task_id: str) -> Path | None:
+    """Path of a task file, or None when *task_id* is not one of ours.
+
+    Task ids are uuid4 strings; anything else (a crafted id from the URL) is
+    refused, and the resolved path must stay inside the task directory.
+    """
+    try:
+        canonical = str(uuid.UUID(task_id))
+    except (ValueError, TypeError, AttributeError):
+        return None
+    base = os.path.realpath(_TASK_DIR)
+    full = os.path.realpath(os.path.join(base, canonical + ".json"))
+    if not full.startswith(base + os.sep):
+        return None
+    return Path(full)
 
 
 def _write_task(task_id: str, data: dict) -> None:
     _ensure_task_dir()
     path = _task_path(task_id)
+    if path is None:
+        raise ValueError("invalid task id")
     tmp = path.with_suffix(".tmp")
     with _WRITE_LOCK:
         tmp.write_text(json.dumps(data), encoding="utf-8")
@@ -84,6 +100,8 @@ def _write_task(task_id: str, data: dict) -> None:
 
 def _read_task(task_id: str) -> dict | None:
     path = _task_path(task_id)
+    if path is None:
+        return None
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
@@ -192,7 +210,7 @@ def bulk_preview_adom(adom: str, max_workers: int = 10) -> list[dict]:
                 "summary": {},
                 "vdoms": [],
                 "raw": "",
-                "error": str(exc),
+                "error": device_error("pending_changes", "Preview failed", exc),
             }
 
     results = []
@@ -416,7 +434,8 @@ def pending_changes_preview(adom: str, device: str):
         except Exception as exc:
             data = _read_task(task_id)
             if data is not None:
-                data.update({"status": "error", "step": "Failed", "error": str(exc)})
+                err = device_error("pending_changes", "Preview failed", exc)
+                data.update({"status": "error", "step": "Failed", "error": err})
                 _write_task(task_id, data)
 
     t = threading.Thread(target=_run, name=f"preview_{task_id[:8]}", daemon=True)

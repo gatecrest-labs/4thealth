@@ -70,14 +70,25 @@ def _clear_failures(ip: str, username: str) -> None:
 
 
 def _safe_redirect(url: str) -> bool:
-    """Return True only for relative paths with no scheme or netloc."""
+    """Return True only for same-site relative paths.
+
+    Browsers treat a backslash like a forward slash, so ``/\\evil.example``
+    would leave the site; backslashes are removed before the check (callers
+    redirect to :func:`_clean_next`, the same cleaned value).
+    """
+    url = _clean_next(url)
     parsed = urlparse(url)
     return (
         not parsed.scheme
         and not parsed.netloc
         and parsed.path.startswith("/")
+        and not url.startswith("//")
         and url != "/login"
     )
+
+
+def _clean_next(url: str) -> str:
+    return url.replace("\\", "")
 
 
 bp = Blueprint("auth", __name__)
@@ -149,9 +160,11 @@ def login():
                 _lm.record_event(True)
             except Exception:
                 pass
-            next_url = request.args.get("next", "").strip()
+            next_url = _clean_next(request.args.get("next", "").strip())
             if next_url and _safe_redirect(next_url):
-                return redirect(next_url)
+                # Rebuild as one leading "/" plus the path, so the target can
+                # only ever be a path on this site.
+                return redirect("/" + next_url.lstrip("/"))
             return redirect(_first_allowed_url(allowed))
 
         _record_failure(ip, username)
