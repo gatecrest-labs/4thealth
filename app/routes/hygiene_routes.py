@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from flask import Blueprint, render_template, session, jsonify, request
 from app.decorators import tab_required, check_adom_access
+from app.errors import device_error, public_message
 from app.fmg_helpers import make_client
 from app.fmg_client import FMGError
 from app.hygiene import run_checks, CHECKS, _status, _action
@@ -708,7 +709,7 @@ def hygiene_rule_lookup(adom: str):
             else None,
         )
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": public_message(exc)}), 400
 
     try:
         result = rule_lookup.search(
@@ -1260,7 +1261,7 @@ def hygiene_network_lookup(adom: str):
     try:
         query, warnings = network_lookup.parse_network(data.get("network"))
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": public_message(exc)}), 400
 
     try:
         with make_client() as client:
@@ -1299,13 +1300,19 @@ def hygiene_network_lookup(adom: str):
                 try:
                     result["interfaces"] = c.get_device_interfaces_strict(adom, name)
                 except Exception as exc:
-                    errors.append(f"interfaces: {exc}")
+                    errors.append(
+                        "interfaces: "
+                        + device_error("network_lookup", "Interface query failed", exc)
+                    )
                 try:
                     result["routes"] = c.get_device_routes_strict(adom, name)
                 except Exception as exc:
-                    errors.append(f"routes: {exc}")
+                    errors.append(
+                        "routes: "
+                        + device_error("network_lookup", "Route query failed", exc)
+                    )
         except Exception as exc:
-            errors.append(str(exc))
+            errors.append(device_error("network_lookup", "Device query failed", exc))
         if errors:
             result["error"] = "; ".join(errors)
         return result
@@ -1339,7 +1346,7 @@ def hygiene_nat_lookup(adom: str):
     try:
         search_start, search_end = _parse_search_range(raw_ip)
     except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+        return jsonify({"error": public_message(exc)}), 400
     searched_ip = raw_ip
 
     results = []
@@ -1810,7 +1817,7 @@ def _hygiene_for_pkg(
             "findings": [],
             "unused_objects": None,
             "policy_count": 0,
-            "error": str(exc),
+            "error": device_error("hygiene", "Package check failed", exc),
         }
 
 

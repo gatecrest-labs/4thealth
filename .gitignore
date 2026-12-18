@@ -88,3 +88,6 @@ graphify-out/
 # Superpowers AI planning workspace (internal — not project content)
 .superpowers/
 docs/superpowers/
+
+# SSH host keys trusted for SFTP/SCP backup targets (site-specific)
+ssh_known_hosts

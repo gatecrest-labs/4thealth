@@ -30,6 +30,7 @@ import datetime
 
 from flask import Blueprint, render_template, session, jsonify, request
 from app.decorators import tab_required, check_adom_access
+from app.errors import device_error
 from app.fmg_helpers import make_client
 from app.fmg_client import FMGError
 from app.device_review import run_checks, CHECKS_META, _CHECKS_BY_KEY
@@ -376,7 +377,8 @@ def bulk_device_review_adom(
                 "audit_review_routes",
                 f"bulk_device_review_adom: check failed for {name}: {exc}",
             )
-            return {"device": name, "ip": ip, "rows": [], "error": str(exc)}
+            err = device_error("audit_review_routes", "Device check failed", exc)
+            return {"device": name, "ip": ip, "rows": [], "error": err}
 
     valid_devices = [d for d in all_devices if isinstance(d, dict) and d.get("name")]
     results = []

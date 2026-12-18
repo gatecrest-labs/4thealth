@@ -79,7 +79,7 @@ files that must survive a pod restart):
 | `rule_hygiene_jobs.json` | Rule Hygiene scheduled jobs |
 | `rule_policy_jobs.json` | Rule Policy scheduled jobs |
 | `package_change_alerts.json` | Package Change Alert rules + dedupe state |
-| `backup_config.json` | Backup password + FTP/SFTP config + run history |
+| `backup_config.json` | Backup settings + FTP/SFTP/SCP config + run history (passwords are in `.env`) |
 | `protocol_severity.json` | Audit Review protocol severity overrides (optional) |
 | `host_metrics.db`, `login_events.db` (+ `-wal`/`-shm`) | SQLite metrics stores |
 

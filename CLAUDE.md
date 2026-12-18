@@ -80,8 +80,11 @@ with `Ciphering services not available` on every request needing `authPriv`.
 python manage_users.py add <username> [--password <pw>] [--role admin|viewer]
 python manage_users.py list
 python manage_users.py delete <username>
-python manage_users.py secret   # generate a SECRET_KEY value
+python manage_users.py secret   # show a new SECRET_KEY (interactive terminal only)
 ```
+
+`secret` prints the key only when stdout is a terminal, so it never lands in a pipe, a
+redirected file or a captured log; otherwise it exits 1 without generating one.
 
 User accounts are stored in `users.json` (committed). Passwords are bcrypt-hashed.
 
@@ -125,8 +128,31 @@ groups.json            # Group definitions (gitignored — copy from groups.exam
 app_settings.json      # App feature flags (gitignored — copy from app_settings.example.json)
 api_tokens.json        # Hashed bearer tokens (gitignored — copy from api_tokens.example.json)
 package_change_alerts.json  # Package Change Alert rules + dedupe state (gitignored — copy from package_change_alerts.example.json)
-backup_config.json     # Backup password, FTP/SFTP config, scheduled jobs + run history (gitignored)
+backup_config.json     # Backup settings, FTP/SFTP/SCP config, scheduled jobs + run history (gitignored; no passwords)
+ssh_known_hosts        # Trusted SSH host keys of SFTP/SCP backup servers (gitignored; BACKUP_SSH_KNOWN_HOSTS)
 ```
+
+### Security conventions (code scanning)
+
+CodeQL runs on every pull request (`.github/workflows/security-checks.yml`). Keep these rules:
+
+- **Error messages in responses** (`app/errors.py`): never put `str(exc)`, `f"...{exc}"` or a
+  traceback into a JSON response, page or SSE event. Use `public_message(exc)` for errors this app
+  raises on purpose (validators' `ValueError`, `KeyError("Job ... not found")`, `RuntimeError`
+  from config checks), `internal_error(component, "Fixed sentence", exc)` for anything unexpected
+  (logs the detail, returns the sentence), `connection_error()` for SMTP/FTP/SFTP/SCP connection
+  tests and `device_error()` for one device or package in a bulk run (shows `FMGError` text only).
+- **Backups:** the ZIP password and the remote server password come only from `.env`
+  (`BACKUP_ZIP_PASSWORD`, `BACKUP_REMOTE_PASSWORD`) via `backup_engine.load_config()` /
+  `with_secrets()`; `save_config()` strips them and the config API never returns or accepts them.
+  Values an older version left in `backup_config.json` are a read-only fallback until
+  `scripts/migrate_backup_passwords.py` moves them. Never write a password back to that file.
+- **SFTP/SCP** connect through `backup_scheduler._ssh_client()` / `_ssh_connect()`, which load the
+  system `known_hosts` plus `BACKUP_SSH_KNOWN_HOSTS` (default `ssh_known_hosts`) and use
+  `RejectPolicy`: never switch back to `AutoAddPolicy`/`WarningPolicy`.
+- **Redirects and paths from the request:** the login `next` link goes through `_clean_next()` /
+  `_safe_redirect()`; Config-Delta preview task ids must parse as UUIDs before a file path is built.
+- RADIUS uses MD5 because RFC 2865 requires it; that CodeQL alert is expected.
 
 ### ADOM filtering convention
 

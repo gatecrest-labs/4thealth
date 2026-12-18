@@ -45,11 +45,26 @@ def cmd_list(_):
 
 
 def cmd_secret(_):
+    """Show a new SECRET_KEY once, on the operator's terminal only.
+
+    The key is shown only when standard output is an interactive terminal, so
+    it never lands in a pipe, a redirected file or a captured job/CI log. When
+    output is not a terminal the command stops without generating a key.
+    """
+    if not sys.stdout.isatty():
+        print(
+            "Refusing to print a SECRET_KEY: standard output is not a terminal, "
+            "so the key could end up in a log or file. Run this command in an "
+            "interactive terminal (for Docker: docker compose exec app ...).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     from app.auth import generate_secret_key
 
     key = generate_secret_key()
-    print(f"Generated SECRET_KEY:\n{key}")
-    print("\nAdd this to your .env file as:\nSECRET_KEY=" + key)
+    print("Add this line to your .env file (shown once, not saved anywhere):")
+    print("SECRET_KEY=" + key)
 
 
 parser = argparse.ArgumentParser(description="4THealth user management")

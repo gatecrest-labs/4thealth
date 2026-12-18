@@ -3,21 +3,77 @@
 Backups are managed through the 4THealth admin panel: **Admin → Backup**.
 
 From there you can:
-- Set the encryption password and backup directory
+- Set the backup directory and see whether the backup passwords are set
 - Create a one-time backup (saved to the server and downloaded to your browser)
-- Configure FTP/SFTP remote transfer
+- Configure FTP/SFTP/SCP remote transfer
 - Schedule recurring backups (daily, weekly, or custom day combinations)
 
 Archives are AES-256 encrypted ZIPs named `SERVERNAME-BACKUP_YYYY-MM-DD_HHmm.zip`.
 The last 20 archives are kept locally; older ones are pruned automatically.
 
-> **Important:** The backup password is shown once on first save and never again.
-> Store it in a separate secrets manager or offline vault.
-> If lost, all existing backups become permanently unrecoverable.
+> **Important:** Store the ZIP password (`BACKUP_ZIP_PASSWORD`) in a separate secrets manager
+> or offline vault too. If it is lost, all existing backups become permanently unrecoverable.
 
 **Encryption scope:** AES-256 encryption protects archives in transit and on the remote
-FTP/SFTP server. It does not protect against a local server compromise — `backup_config.json`
+FTP/SFTP/SCP server. It does not protect against a local server compromise — `.env`
 (containing the password) lives on the same server as the archives.
+
+---
+
+## In-app backup passwords live in .env
+
+**Admin → Backup** uses two passwords, and both are read from `.env`:
+
+| Variable | Used for |
+|---|---|
+| `BACKUP_ZIP_PASSWORD` | Encrypts each backup ZIP (AES-256). **Run now** and scheduled backups stop with a message until it is set. Keep a copy offline: a backup can't be opened without it. |
+| `BACKUP_REMOTE_PASSWORD` | Signs in to the FTP, SFTP or SCP server that backups are sent to. |
+
+```bash
+# /opt/4thealth/.env
+BACKUP_ZIP_PASSWORD='your-zip-password'
+BACKUP_REMOTE_PASSWORD='your-server-password'
+```
+
+Restart 4THealth after you change `.env` (`sudo systemctl restart 4thealth`; for Docker, `docker compose up -d`). The Backup tab shows whether each one is set; it never shows or accepts the values. Use passwords without `'`, `\` or `${`: depending on how 4THealth is started (systemd, Docker or directly), `.env` can read those characters differently, and a ZIP password that is read differently can't open its backups.
+
+### Upgrading an install that already has backup passwords
+
+Older versions saved both passwords in `backup_config.json`. After upgrading, backups keep working with those saved values, but the Backup tab shows a warning and won't save settings until they are moved. Move them once:
+
+```bash
+cd /opt/4thealth
+sudo -u 4thealth /usr/local/bin/uv run python scripts/migrate_backup_passwords.py --dry-run   # shows what it would do
+sudo -u 4thealth /usr/local/bin/uv run python scripts/migrate_backup_passwords.py
+sudo systemctl restart 4thealth
+```
+
+Adjust the user and path to your install.
+
+The script adds `BACKUP_ZIP_PASSWORD` and `BACKUP_REMOTE_PASSWORD` to `.env` (keeping any value already there), then removes both from `backup_config.json`. It keeps no plain-text copy and never prints a password. If a password can't be stored in `.env` unchanged, it changes nothing and says which one; set a new password and add it by hand. You can also do the move by hand: add the two lines above, restart, then click **Save** on the Backup tab, which drops the old values from `backup_config.json`.
+
+**Docker:** the image doesn't include `scripts/`, and `docker-compose.yml` doesn't mount `backup_config.json`, so add the two lines to the `.env` next to `docker-compose.yml` by hand and run `docker compose up -d` (a plain `restart` doesn't re-read `.env`).
+
+---
+
+## SFTP and SCP: trusted host keys
+
+For SFTP and SCP the app only connects to a server whose SSH host key it already trusts, so a backup (and the server password) is never sent to an impostor server. A missing or changed key fails the transfer, and **Test connection** says which host to add. FTP is unchanged (and still sends the password in clear text; prefer SFTP).
+
+Trusted keys come from the system `known_hosts` of the account the app runs as and from the app's own file, `ssh_known_hosts` in the project root (or the path in `BACKUP_SSH_KNOWN_HOSTS`). To add a server:
+
+```bash
+# On the 4THealth host, as the service account
+ssh-keyscan -p 22 backup.example.com > /tmp/backup-key
+ssh-keygen -lf /tmp/backup-key          # compare with the fingerprint from the server's owner
+cat /tmp/backup-key >> /opt/4thealth/ssh_known_hosts
+```
+
+Check the fingerprint against the server itself (for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` run there) before you add it: `ssh-keyscan` alone does not prove you reached the right server. When a server's key changes on purpose, remove its old line and add the new one. Back up `ssh_known_hosts` with the rest of the runtime files.
+
+**Docker:** mount the file into the container (for example `- ./ssh_known_hosts:/app/ssh_known_hosts:ro` under `volumes:`) or set `BACKUP_SSH_KNOWN_HOSTS` to a path that is mounted.
+
+Before this check existed, SFTP/SCP transfers accepted any host key. After upgrading, add each existing SFTP/SCP target's key, or its scheduled transfers will fail.
 
 ---
 
