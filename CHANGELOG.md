@@ -7,6 +7,19 @@ Versions use the date the change merged to `main` (YYYY-MM-DD).
 
 ---
 
+## [Unreleased] — Security fixes from code scanning (CodeQL)
+
+- **Changed (action needed): SFTP/SCP backup transfers now check the server's SSH host key.** They used to accept any key (`AutoAddPolicy`), so a backup and the server password could be sent to an impostor server. Keys come from the system `known_hosts` and the app's `ssh_known_hosts` file (`BACKUP_SSH_KNOWN_HOSTS`); an unknown or changed key is refused and **Test connection** says how to add it. Add the key of each existing SFTP/SCP target after upgrading, or its transfers will fail. Steps in `docs/backup.md`. FTP is unchanged
+- **Changed (action needed): backup passwords moved from `backup_config.json` to `.env`.** The ZIP encryption password and the FTP/SFTP/SCP server password were stored as plain text in `backup_config.json`. They are now `BACKUP_ZIP_PASSWORD` and `BACKUP_REMOTE_PASSWORD` in `.env`; Admin → Backup shows whether each is set and no longer shows or accepts the values. Existing installs keep working with the old saved values, but the Backup tab warns and won't save settings until they are moved: run `python scripts/migrate_backup_passwords.py` (try `--dry-run` first), then restart. Docker installs add the two lines to `.env` by hand. Steps in `docs/backup.md`
+- **Fixed: error text no longer reaches the browser.** About 55 places returned an exception's own text (`str(exc)`) in a JSON response or stream event, and the app-wide error handler added it as `detail` to every unhandled `/api/` error; that text can show file paths, host names or library internals. They now use the new `app/errors.py`: messages this app writes on purpose (bad input, "Job … not found", SMTP not configured, FortiManager errors for one device) are still shown, now without the stray quotes `KeyError` added; anything unexpected is logged with its detail and the user sees a fixed sentence ending "Details are in the server log." Connection tests (SMTP, FTP/SFTP/SCP, Package Change Alert test email) say what kind of failure it was (name lookup, refused, timed out, TLS, sign-in) instead of the library's message
+- **Fixed: open redirect after sign-in.** A `next` link such as `/\evil.example` passed the check and browsers treat the backslash as a slash, so sign-in could forward to another site. Backslashes are removed and the target is rebuilt as a path on this site
+- **Fixed: Config-Delta preview task ids** from the URL are checked as UUIDs before a file path is built from them
+- **Changed: `manage_users.py secret` prints the new key only to an interactive terminal**, once, so it can't end up in a pipe, a redirected file or a captured job log. Run non-interactively, it exits with an error and generates nothing. `docker compose exec` (which opens a terminal) works as before
+- **Changed: the `CI` and `sensitive-string-check` workflows run with read-only repository access** (`permissions: contents: read`)
+- **Not changed, by design:** RADIUS still uses MD5 because RFC 2865 requires it for password hiding, and a test that checks text with `in` is not URL handling
+
+---
+
 ## [Unreleased] — Shared security checks
 
 - `.github/workflows/security-checks.yml` runs the Gatecrest Labs shared security workflow (kept in `gatecrest-labs/.github`) on every pull request, on pushes to `main` and `development`, and every Monday: CodeQL for Python, JavaScript and the workflow files, a gitleaks secret scan, and dependency review on pull requests. The checks warn instead of failing for now, so they do not hold up a pull request.

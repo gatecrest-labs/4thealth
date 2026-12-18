@@ -42,6 +42,14 @@ Copy `.env.example` to `.env` and fill in your values. The file is gitignored â€
 | `MAP_CACHE_INTERVAL_HOURS` | `24` | How often to re-fetch device lat/lon from FortiManager |
 | `VERSIONS_CACHE_INTERVAL_MIN` | `30` | How often (in minutes) the Device Versions cache is refreshed |
 
+### In-app Backups
+
+| Variable | Default | Description |
+|---|---|---|
+| `BACKUP_ZIP_PASSWORD` | (none) | Password that encrypts in-app backup ZIPs (AES-256). Needed for **Run now** and scheduled backups. Not stored in `backup_config.json`. Restart after changing it. See [backup.md](backup.md#in-app-backup-passwords-live-in-env) |
+| `BACKUP_REMOTE_PASSWORD` | (none) | Password for the FTP/SFTP/SCP server that backups are sent to. Not stored in `backup_config.json`. Restart after changing it |
+| `BACKUP_SSH_KNOWN_HOSTS` | `ssh_known_hosts` (project root) | OpenSSH `known_hosts` file of SFTP/SCP backup servers the app trusts, read along with the system `known_hosts`. A server whose key is missing or changed is refused. See [backup.md](backup.md#sftp-and-scp-trusted-host-keys) |
+
 ### RADIUS Authentication (optional)
 
 | Variable | Default | Description |
@@ -118,6 +126,8 @@ These files are gitignored and must be created from the bundled `*.example.*` te
 | `smtp_config.json` | `smtp_config.example.json` | SMTP configuration for scheduled exports |
 | `config_diff_jobs.json` | `config_diff_jobs.example.json` | Scheduled Config-Delta export jobs |
 | `package_change_alerts.json` | `package_change_alerts.example.json` | Package Change Alert rules and dedupe state |
+| `backup_config.json` | `backup_config.example.json` | Backup settings, remote-transfer settings and scheduled jobs (no passwords; those are `BACKUP_ZIP_PASSWORD` and `BACKUP_REMOTE_PASSWORD` in `.env`) |
+| `ssh_known_hosts` | `ssh-keyscan` output you have checked | Host keys of SFTP/SCP backup servers (path set by `BACKUP_SSH_KNOWN_HOSTS`) |
 
 ---
 

@@ -18,6 +18,7 @@ from app.fmg_helpers import (
     expand_ha_members,
 )
 from app.security import internal_api_error, upstream_api_error
+from app.errors import device_error
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
@@ -889,7 +890,8 @@ def device_health_stream(adom: str, device_name: str):
             payload = _assemble_health(adom, device_name, dev_rec, vdoms_raw, raw, pkgs)
             yield f"event: done\ndata: {json.dumps(payload)}\n\n"
         except Exception as exc:
-            yield f"event: error\ndata: {json.dumps({'error': str(exc)})}\n\n"
+            err = device_error("api.device_health", "Could not load device health", exc)
+            yield f"event: error\ndata: {json.dumps({'error': err})}\n\n"
 
     return Response(
         generate(),

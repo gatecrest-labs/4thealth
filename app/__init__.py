@@ -112,7 +112,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             or request.path.startswith("/admin/api/")
             or request.path.startswith("/external/api/")
         ):
-            return jsonify({"error": "Internal server error", "detail": str(exc)}), 500
+            return jsonify({"error": "Internal server error"}), 500
         raise exc
 
     # Import every blueprint module (triggers registry.register() calls)
