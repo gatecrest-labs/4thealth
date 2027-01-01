@@ -7,6 +7,10 @@ Versions use the date the change merged to `main` (YYYY-MM-DD).
 
 ---
 
+## [Unreleased] — Helm chart for Kubernetes (2027-01-01)
+
+- **Added: Helm chart for Kubernetes (GKE).** `charts/4thealth/` deploys 4tHealth with one `helm install`, using the same objects, names and settings as the GKE Terraform in gatecrest-labs/terraform-scripts (deploy with one or the other). Secrets stay in a Kubernetes Secret you create, the data disk is kept on `helm uninstall`, and the ingress is off by default (use `kubectl port-forward`). A new CI workflow, `helm.yml`, lints and renders the chart.
+
 ## [Unreleased] — Dependency updates (2026-12-31)
 
 - **Changed: minimum versions raised from Dependabot.** APScheduler 3.11.4, pysnmp 7.1.38, PyYAML 6.0.5 and ruff 0.17.8 (dev), with `uv.lock` refreshed to match. No code changes; lint and the test suite pass
