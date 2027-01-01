@@ -7,6 +7,10 @@ Versions use the date the change merged to `main` (YYYY-MM-DD).
 
 ---
 
+## [Unreleased] — Dependency updates (2026-12-31)
+
+- **Changed: minimum versions raised from Dependabot.** APScheduler 3.11.4, pysnmp 7.1.38, PyYAML 6.0.5 and ruff 0.17.8 (dev), with `uv.lock` refreshed to match. No code changes; lint and the test suite pass
+
 ## [Unreleased] — Security fixes from code scanning (CodeQL)
 
 - **Changed (action needed): SFTP/SCP backup transfers now check the server's SSH host key.** They used to accept any key (`AutoAddPolicy`), so a backup and the server password could be sent to an impostor server. Keys come from the system `known_hosts` and the app's `ssh_known_hosts` file (`BACKUP_SSH_KNOWN_HOSTS`); an unknown or changed key is refused and **Test connection** says how to add it. Add the key of each existing SFTP/SCP target after upgrading, or its transfers will fail. Steps in `docs/backup.md`. FTP is unchanged
