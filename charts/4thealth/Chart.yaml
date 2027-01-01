@@ -1,0 +1,12 @@
+apiVersion: v2
+name: 4thealth
+description: "4tHealth: FortiManager and FortiGate health, reports and rule reviews"
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/gatecrest-labs/4thealth
+sources:
+  - https://github.com/gatecrest-labs/4thealth
+keywords: [fortimanager, fortigate, fortinet]
+maintainers:
+  - name: Gatecrest Labs
