@@ -210,6 +210,21 @@ Protect the route with `@tab_required("my_new_tab")`. The new key appears immedi
 
 ---
 
+## Deploy to Kubernetes (Helm)
+
+[`charts/4thealth/`](charts/4thealth/) deploys 4tHealth to GKE, or any Kubernetes cluster, in one command:
+
+```bash
+helm install 4thealth charts/4thealth --namespace 4thealth --create-namespace \
+  --set image.repository=<registry>/4thealth --set image.tag=<tag> \
+  --set env.FMG_PRIMARY_HOST=<FortiManager host>
+```
+
+It creates the same objects as the GKE Terraform in
+[gatecrest-labs/terraform-scripts](https://github.com/gatecrest-labs/terraform-scripts), so deploy
+with one or the other. Secrets stay out of the chart: you create a Kubernetes Secret and Helm's
+notes print the command. The chart's [README](charts/4thealth/README.md) lists the settings.
+
 ## Security Notes
 
 - All FortiManager calls are **read-only** — only `get` and proxy `monitor` operations are used.
